@@ -149,4 +149,53 @@ describe('Solid-ws', function() {
       })
     })
   })
+
+  describe('app', function () {
+    var methods = ['post', 'patch', 'put', 'delete']
+    var handlers = {}
+    var route = {}
+    methods.forEach(function (method) {
+      route[method] = function (handler) {
+        handlers[method] = handler
+        return route
+      }
+    })
+    var app = {
+      route: function () {
+        return route
+      }
+    }
+    var published
+    var appPubsub = SolidWs(http.createServer(), app)
+    appPubsub.publish = function (path) {
+      published.push(path)
+    }
+
+    function request (method, path) {
+      published = []
+      handlers[method]({ method: method.toUpperCase(), originalUrl: path }, {}, function () {})
+      return published
+    }
+
+    methods.forEach(function (method) {
+      it('should pub a resource and its container after ' + method, function () {
+        assert.deepEqual(request(method, '/foo/bar.ttl'), ['/foo/bar.ttl', '/foo/'])
+      })
+    })
+    it('should pub the container of a container', function () {
+      assert.deepEqual(request('put', '/foo/bar/'), ['/foo/bar/', '/foo/'])
+    })
+    it('should pub the root as the container of its children', function () {
+      assert.deepEqual(request('put', '/foo/'), ['/foo/', '/'])
+      assert.deepEqual(request('put', '/foo.ttl'), ['/foo.ttl', '/'])
+    })
+    it('should pub the root alone', function () {
+      assert.deepEqual(request('patch', '/'), ['/'])
+    })
+    it('should pub paths without the query', function () {
+      assert.deepEqual(request('put', '/foo/bar.ttl?a=b/c'), ['/foo/bar.ttl', '/foo/'])
+      assert.deepEqual(request('put', '/foo/?a=b'), ['/foo/', '/'])
+      assert.deepEqual(request('patch', '/?a=b'), ['/'])
+    })
+  })
 })
